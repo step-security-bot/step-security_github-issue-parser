@@ -1,0 +1,32 @@
+{
+  "name": "github-issue-parser",
+  "private": true,
+  "version": "3.2.5",
+  "description": "",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "build": "ncc build",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/step-security/github-issue-parser.git"
+  },
+  "keywords": [],
+  "author": "step-security",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/step-security/github-issue-parser/issues"
+  },
+  "homepage": "https://github.com/step-security/github-issue-parser#readme",
+  "dependencies": {
+    "@actions/core": "^3.0.1",
+    "axios": "^1.22.0",
+    "js-yaml": "^4.1.1"
+  },
+  "devDependencies": {
+    "@vercel/ncc": "^0.38.4",
+    "jest": "^30.3.0"
+  }
+}
