@@ -5,7 +5,7 @@ import yaml from "js-yaml";
 import * as core from "@actions/core";
 import axios from 'axios'
 
-async function validateSubscription() {
+async function validateSubscription(core) {
   let repoPrivate;
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath && fs.existsSync(eventPath)) {
@@ -48,7 +48,7 @@ async function validateSubscription() {
  * @param {core} core
  */
 export async function run(env, body, fs, core) {
-  await validateSubscription();
+  await validateSubscription(core);
   body = body ?? ""
   let form = {};
   try {

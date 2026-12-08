@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
-import { jest, it, expect } from "@jest/globals";
+import { jest, it, expect, afterEach } from "@jest/globals";
 
-import { run } from "./index.js";
+// keep tests hermetic: never call the real StepSecurity subscription API
+const axiosPost = jest.fn();
+const axiosMock = { post: axiosPost, isAxiosError: (e) => Boolean(e && e.isAxiosError) };
+jest.unstable_mockModule("axios", () => ({ default: axiosMock }));
+
+const { run } = await import("./index.js");
 
 import readmeExampleIssue from "./fixtures/readme-example/issue.js";
 import fullExampleIssue from "./fixtures/full-example/issue.js";
@@ -10,6 +15,12 @@ import multipleParagraphsIssue from "./fixtures/multiple-paragraphs/issue.js";
 import paragraphConfusingHashesIssue from "./fixtures/paragraph-confusing-####/issue.js";
 import paragraphIgnoreCodeblockIssue from "./fixtures/paragraph-ignore-```/issue.js";
 import paragraphIgnoreCodeblockShIssue from "./fixtures/paragraph-ignore-```sh/issue.js";
+
+afterEach(() => {
+  axiosPost.mockReset();
+  axiosPost.mockResolvedValue({ status: 200 });
+  delete process.env.GITHUB_EVENT_PATH;
+});
 
 function loadJson(path) {
   return JSON.parse(readFileSync(path, "utf-8"));
@@ -49,6 +60,8 @@ it("readme example", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -88,6 +101,8 @@ it("full example", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -132,6 +147,8 @@ it("mismatched parsing", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -176,6 +193,8 @@ it("multiple paragraphs", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -216,6 +235,8 @@ it("paragraph with confusing ####", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -255,6 +276,8 @@ it("paragraph with ``` section", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -294,6 +317,8 @@ it("paragraph with ```sh section", async () => {
   const core = {
     getInput: jest.fn(() => '<template-path>'),
     setOutput: jest.fn(),
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
@@ -349,7 +374,49 @@ it("blank", async () => {
         return;
       }
     },
+    info: jest.fn(),
+    error: jest.fn(),
   };
 
   await run(env, eventPayload, fs, core);
+});
+
+function subscriptionCore() {
+  return { getInput: jest.fn(() => ""), setOutput: jest.fn(), info: jest.fn(), error: jest.fn() };
+}
+
+it("subscription check fails the action on 403", async () => {
+  axiosPost.mockRejectedValue({ isAxiosError: true, response: { status: 403 } });
+  const exit = jest.spyOn(process, "exit").mockImplementation(() => {});
+  const core = subscriptionCore();
+
+  await run({ HOME: "<home path>" }, "", { readFileSync() {}, writeFileSync() {} }, core);
+
+  expect(exit).toHaveBeenCalledWith(1);
+  expect(core.error).toHaveBeenCalled();
+  exit.mockRestore();
+});
+
+it("subscription check continues when the API is unreachable", async () => {
+  axiosPost.mockRejectedValue(new Error("timeout"));
+  const exit = jest.spyOn(process, "exit").mockImplementation(() => {});
+
+  await run({ HOME: "<home path>" }, "", { readFileSync() {}, writeFileSync() {} }, subscriptionCore());
+
+  expect(exit).not.toHaveBeenCalled();
+  exit.mockRestore();
+});
+
+it("subscription check is skipped for public repositories", async () => {
+  const eventPath = "fixtures/readme-example/public-event.json";
+  const fsMod = await import("node:fs");
+  fsMod.writeFileSync(eventPath, JSON.stringify({ repository: { private: false } }));
+  process.env.GITHUB_EVENT_PATH = eventPath;
+  try {
+    await run({ HOME: "<home path>" }, "", { readFileSync() {}, writeFileSync() {} }, subscriptionCore());
+  } finally {
+    fsMod.unlinkSync(eventPath);
+  }
+
+  expect(axiosPost).not.toHaveBeenCalled();
 });
