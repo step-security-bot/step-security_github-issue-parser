@@ -15,7 +15,7 @@
   },
   "keywords": [],
   "author": "step-security",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/step-security/github-issue-parser/issues"
   },
